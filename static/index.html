@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generator Invoice Service Motor — RAB Multi-Termin</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar Daftar Project -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-badge">RAB → INVOICE</span>
+        <h1>Invoice Service Motor</h1>
+        <p>Distribusi Multi-Termin &amp; Plat Kendaraan</p>
+      </div>
+      <div class="sidebar-actions">
+        <button id="btnNewProject" class="btn btn-primary btn-block">+ Buat Project Baru</button>
+      </div>
+      <div id="projectList" class="project-list"></div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <header class="topbar" id="topbar" style="display:none;">
+        <div class="topbar-title-group">
+          <input id="projectTitleInput" class="project-title-input" type="text" placeholder="Ketik nama project..." title="Ubah nama project untuk memudahkan pelacakan" />
+          <button id="btnSaveProjectTitle" class="btn btn-sm" title="Simpan nama project">Simpan Nama</button>
+        </div>
+        <div class="kpi-strip" id="kpiStrip"></div>
+      </header>
+
+      <nav class="tabs-nav" id="tabsNav" style="display:none;">
+        <button class="tab-btn active" data-tab="upload">1. Upload File &amp; Kop Invoice</button>
+        <button class="tab-btn" data-tab="mapping">2. Validasi, Mapping &amp; Prefix <span id="tabValidationBadge"></span></button>
+        <button class="tab-btn" data-tab="preview">3. Distribusi &amp; Preview per Plat</button>
+        <button class="tab-btn" data-tab="export">4. Export Excel (.xlsx)</button>
+      </nav>
+
+      <div class="content-wrap">
+        <div id="noProjectView" class="card empty-state">
+          <h2>Selamat Datang di Generator Invoice Service Kendaraan</h2>
+          <p>Pilih project di sebelah kiri atau klik <strong>+ Buat Project Baru</strong> untuk mulai membaca file RAB &amp; daftar plat kendaraan.</p>
+          <button id="btnNewProjectEmpty" class="btn btn-primary" style="margin-top:10px;">+ Buat Project Baru</button>
+        </div>
+
+        <!-- TAB 1: UPLOAD & PENGATURAN -->
+        <section id="tab-upload" class="tab-panel" style="display:none;">
+          <div class="grid-2">
+            <!-- Upload RAB -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">File RAB (.xlsx)</h3>
+                  <p class="card-subtitle">Mendukung multi-termin &amp; update file RAB lanjutan tanpa merusak termin yang sudah dikunci.</p>
+                </div>
+                <span id="rabFileBadge" class="badge badge-gray">Belum diupload</span>
+              </div>
+              <div class="upload-box">
+                <input type="file" id="rabFileInput" accept=".xlsx" />
+                <div class="form-hint" style="margin-top:8px;">Pilih file Excel RAB (contoh: <code>contoh rab.xlsx</code>)</div>
+              </div>
+              <div class="form-group" id="rabSheetGroup" style="display:none;">
+                <label class="form-label">Pilih Sheet RAB</label>
+                <select id="rabSheetSelect" class="select"></select>
+              </div>
+              <button id="btnUploadRab" class="btn btn-primary btn-block" disabled>Proses / Update File RAB</button>
+            </div>
+
+            <!-- Upload Daftar Kendaraan -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Daftar Jenis Motor &amp; Plat Nomor</h3>
+                  <p class="card-subtitle">Tabel 2 kolom: <strong>Merk/Tipe Motor</strong> dan <strong>Plat Nomor</strong> (bisa upload Excel/CSV atau tempel langsung).</p>
+                </div>
+                <span id="vehFileBadge" class="badge badge-gray">Belum diupload</span>
+              </div>
+              <div class="upload-box">
+                <input type="file" id="vehFileInput" accept=".xlsx,.csv,.tsv,.txt" />
+                <div class="form-hint" style="margin-top:8px;">
+                  Upload file <code>.xlsx</code> / <code>.csv</code> &bull;
+                  <a href="/api/templates/contoh-daftar-kendaraan.xlsx" target="_blank">Unduh contoh format Excel</a>
+                </div>
+              </div>
+              <button id="btnUploadVeh" class="btn btn-primary btn-block" disabled style="margin-bottom:12px;">Upload File Daftar Kendaraan</button>
+
+              <details>
+                <summary style="cursor:pointer;font-weight:600;font-size:12.5px;color:#334155;">Atau tempel (copy-paste) daftar motor &amp; plat di sini</summary>
+                <div style="margin-top:8px;">
+                  <textarea id="pasteVehText" class="textarea" rows="5" placeholder="yamaha nmax, 110066-42&#10;yamaha nmax, 110067-42&#10;kawasaki 150 cc, 110016-42"></textarea>
+                  <button id="btnPasteVeh" class="btn btn-sm" style="margin-top:6px;">Simpan Daftar Tempel</button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Pengaturan Dokumen & Kop Invoice -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Kustomisasi Header, Profil Perusahaan &amp; Tujuan Invoice</h3>
+                <p class="card-subtitle">Semua identitas perusahaan dan tujuan klien dibiarkan kosong secara bawaan. Perubahan langsung terlihat pada <strong>Preview Dokumen</strong> di sebelah kanan.</p>
+              </div>
+              <button id="btnSaveDocSettings" class="btn btn-primary">Simpan Pengaturan Dokumen</button>
+            </div>
+            <div class="doc-settings-split">
+              <div class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Judul Dokumen Invoice</label>
+                  <input id="cfgInvoiceHeading" class="input" type="text" placeholder="INVOICE" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Label Nomor Invoice / PO</label>
+                  <input id="cfgPoLabel" class="input" type="text" placeholder="No PO" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Nama Perusahaan (Header Kanan)</label>
+                  <input id="cfgCompanyName" class="input" type="text" placeholder="Contoh: CV. XXX / PT. XXX" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Alamat Perusahaan (Sub-header)</label>
+                  <input id="cfgCompanyAddress" class="input" type="text" placeholder="Contoh: Kota XXX, Provinsi XXX" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Ucapan Tanda Tangan</label>
+                  <input id="cfgSignerGreeting" class="input" type="text" placeholder="Hormat Kami," />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Nama Penandatangan / Perusahaan</label>
+                  <input id="cfgSignerName" class="input" type="text" placeholder="Contoh: CV. XXX" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Kepada Yth (Tujuan Klien)</label>
+                  <input id="cfgClientName" class="input" type="text" placeholder="Contoh: INSTANSI / KLIEN XXX" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label class="form-label">Alamat Klien</label>
+                  <input id="cfgClientAddress" class="input" type="text" placeholder="Contoh: Jl. XXX No. 1" />
+                </div>
+                <div class="form-group" style="margin:0; grid-column: 1 / -1;">
+                  <label class="form-label">Catatan Kaki Pajak</label>
+                  <input id="cfgTaxNote" class="input" type="text" placeholder="* harga sudah termasuk pajak" />
+                </div>
+              </div>
+
+              <div class="doc-preview-frame">
+                <div class="doc-preview-label">Live Preview Tampilan Invoice</div>
+                <div id="docHeaderLivePreview"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: VALIDASI, MAPPING & PREFIX -->
+        <section id="tab-mapping" class="tab-panel" style="display:none;">
+          <div id="validationBannerArea"></div>
+
+          <!-- Status Hybrid Termin -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Status Kesiapan Termin (Hybrid Readiness &amp; Penguncian)</h3>
+                <p class="card-subtitle">Sistem mendeteksi otomatis termin yang sudah terisi vs masih kosong. Kunci termin yang sudah diterbitkan agar aman saat update RAB berikutnya.</p>
+              </div>
+            </div>
+            <div id="terminCardsArea" class="termin-cards"></div>
+          </div>
+
+          <!-- Mapping Grup RAB <-> Kendaraan + Custom Prefix -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Mapping Grup Motor RAB, Nama Tipe &amp; Singkatan Prefix</h3>
+                <p class="card-subtitle">Sesuaikan pencocokan tipe motor dan ubah bebas singkatan Prefix untuk format <code>&lt;PREFIX&gt;-&lt;PLAT&gt;</code> (No PO &amp; Nama Sheet Excel).</p>
+              </div>
+              <button id="btnSaveMappings" class="btn btn-primary">Simpan Mapping &amp; Prefix</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Kode</th>
+                    <th>Grup Motor di RAB</th>
+                    <th>Kuota RAB</th>
+                    <th>Cocokkan ke Daftar Kendaraan (Bisa &gt;1 Tipe)</th>
+                    <th>Nama Tipe Tercetak di Invoice</th>
+                    <th>Prefix Custom</th>
+                    <th>Contoh No PO / Sheet</th>
+                    <th>Status &amp; Validasi User</th>
+                  </tr>
+                </thead>
+                <tbody id="mappingTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Koreksi Cepat Daftar Plat Kendaraan -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Daftar Unit &amp; Koreksi Typo Nomor Plat <span id="vehWarnCountBadge"></span></h3>
+                <p class="card-subtitle">Jika ada plat nomor ganda atau bermasalah, baris ditandai warna <strong>oranye</strong> hingga Anda perbaiki dan klik Simpan.</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <label id="vehOnlyWarnWrap" style="display:none;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#c2410c;cursor:pointer;">
+                  <input type="checkbox" id="vehOnlyWarnCb" />
+                  <span>Hanya yang bermasalah</span>
+                </label>
+                <select id="vehFilterType" class="select input-sm" style="width:190px;"></select>
+                <input id="vehSearchInput" class="input input-sm" type="text" placeholder="Cari plat atau merk..." style="width:175px;" />
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:340px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:55px;">No</th>
+                    <th>Merk / Tipe Motor</th>
+                    <th>Plat Nomor</th>
+                    <th style="width:150px;">Status</th>
+                    <th style="width:100px;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="vehicleTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tabel Item RAB & Koreksi Cepat -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Rincian Pembacaan Item RAB &amp; Sebaran Termin</h3>
+                <p class="card-subtitle">Cari berdasarkan item pekerjaan atau merk motor, klik <strong>Pindah Plat</strong> untuk mengatur sebaran plat langsung dari item ini, atau <strong>Koreksi</strong> untuk mengubah angka RAB.</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="rabSearchInput" class="input input-sm" type="text" placeholder="Cari item pekerjaan / merk motor..." style="width:240px;" />
+                <select id="rabFilterGroup" class="select input-sm" style="width:230px;"></select>
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+              <table>
+                <thead id="rabItemsThead"></thead>
+                <tbody id="rabItemsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: DISTRIBUSI & PREVIEW INVOICE PER PLAT -->
+        <section id="tab-preview" class="tab-panel" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <label class="form-label" style="margin:0;">Pilih Termin:</label>
+                <select id="previewTerminSelect" class="select" style="width:170px;font-weight:700;"></select>
+                <span id="previewTerminBadge"></span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btnRedistributeStd" class="btn btn-sm">Bagi Ulang Standar</button>
+                <button id="btnRedistributeShuffle" class="btn btn-sm" title="Variasi giliran plat dengan tetap menjaga keadilan & keseimbangan nilai Rupiah">Variasi Pembagian Seimbang</button>
+                <button id="btnToggleLockPreview" class="btn btn-sm"></button>
+              </div>
+            </div>
+
+            <!-- Pengaturan Tanggal & Judul Rekap 1x per Termin -->
+            <div class="grid-3" style="background:#f8fafc;padding:12px 14px;border-radius:8px;border:1px solid var(--border);">
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Judul Sheet Rekap Termin Ini</label>
+                <input id="termRekapTitle" class="input input-sm" type="text" placeholder="Contoh: Rekap Servis Motor (Termin 1)" />
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label class="form-label">Format &amp; Tanggal Invoice (1x untuk Semua Plat)</label>
+                <div style="display:flex;gap:6px;">
+                  <select id="termDateFormat" class="select input-sm" style="width:135px;">
+                    <option value="mm-yyyy">mm-yyyy (Default)</option>
+                    <option value="dd-mm-yyyy">dd-mm-yyyy</option>
+                  </select>
+                  <input id="termInvoiceDate" class="input input-sm" type="text" placeholder="07-2026" />
+                </div>
+              </div>
+              <div class="form-group" style="margin:0;display:flex;align-items:flex-end;gap:8px;">
+                <div style="flex:1;">
+                  <label class="form-label">Diskon (Disc %)</label>
+                  <input id="termDiscount" class="input input-sm" type="number" min="0" max="100" step="0.1" value="0" />
+                </div>
+                <button id="btnSaveTerminMeta" class="btn btn-primary btn-sm" style="height:32px;">Simpan Pengaturan Termin</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Statistik Keseimbangan Rupiah per Tipe Motor -->
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px;">Ringkasan Pemerataan Tagihan per Tipe Kendaraan</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tipe Kendaraan</th>
+                    <th class="text-center">Unit</th>
+                    <th class="text-right">Tagihan Terendah / Plat</th>
+                    <th class="text-right">Rata-rata / Plat</th>
+                    <th class="text-right">Tagihan Tertinggi / Plat</th>
+                    <th class="text-right">Total Tipe Motor (Rp.)</th>
+                  </tr>
+                </thead>
+                <tbody id="balanceStatsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Split View: Rekap Kendaraan (Kiri) + Lembar Invoice Individual (Kanan) -->
+          <div class="split-preview">
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-header" style="margin-bottom:10px;">
+                <h3 class="card-title">Daftar Rekap Kendaraan</h3>
+                <div style="display:flex;gap:6px;width:100%;margin-top:6px;">
+                  <select id="previewGroupFilter" class="select input-sm" style="flex:1;"></select>
+                  <input id="previewPlateSearch" class="input input-sm" type="text" placeholder="Cari plat..." style="width:130px;" />
+                </div>
+              </div>
+              <div class="table-wrap rekap-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>No</th>
+                      <th>No PO / Sheet</th>
+                      <th>Tipe</th>
+                      <th class="text-center">Item</th>
+                      <th class="text-right">Jumlah (Rp.)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="previewRekapBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="invoicePaperContainer"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: EXPORT EXCEL -->
+        <section id="tab-export" class="tab-panel" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Export File Excel (.xlsx) per Termin</h3>
+                <p class="card-subtitle">Menghasilkan 1 file Excel berisi <strong>Sheet 1: Rekap Invoice</strong> (lengkap dengan Grand Total &amp; ringkasan per tipe motor) diikuti <strong>1 Sheet per Plat Kendaraan</strong> dengan rumus Excel hidup.</p>
+              </div>
+            </div>
+
+            <div id="exportValidationArea"></div>
+
+            <div class="grid-2">
+              <div>
+                <div class="form-group">
+                  <label class="form-label">Pilih Termin untuk Di-export</label>
+                  <select id="exportTerminSelect" class="select"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Filter Tipe Kendaraan yang Disertakan</label>
+                  <div class="form-hint" style="margin-bottom:8px;">Secara default semua tipe motor digabung dalam 1 file Excel. Hapus centang jika hanya ingin mengunduh tipe tertentu.</div>
+                  <div id="exportGroupCheckboxes" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#f8fafc;"></div>
+                </div>
+              </div>
+
+              <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:18px;">
+                <h4 style="margin:0 0 12px;font-size:14.5px;">Ringkasan File Excel yang Akan Dibuat</h4>
+                <div id="exportSummaryBox" style="font-size:13.5px;line-height:1.7;margin-bottom:16px;"></div>
+                <button id="btnDownloadExcel" class="btn btn-primary btn-block" style="padding:12px;font-size:14.5px;">
+                  Download File Excel (.xlsx)
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Buat / Ubah Nama Project -->
+  <div id="projectNameModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:460px;">
+      <h3 id="pmTitle" style="margin:0 0 6px;">Buat Project Baru</h3>
+      <p id="pmSubtitle" style="margin:0 0 14px;font-size:12.5px;color:var(--text-muted);">Beri nama project yang jelas agar mudah dilacak antar kontrak atau periode servis.</p>
+      <div class="form-group">
+        <label class="form-label">Nama Project</label>
+        <input id="pmNameInput" class="input" type="text" placeholder="Contoh: Servis Armada R2 2026 - Tahap 1" />
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button id="btnCancelProjectName" class="btn">Batal</button>
+        <button id="btnConfirmProjectName" class="btn btn-primary">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pindah / Tukar Alokasi Item Antar Plat (dengan Pengunci Kuota RAB) -->
+  <div id="transferModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;">Pindah / Tukar Alokasi Item Antar Plat</h3>
+      <p style="margin:0 0 14px;font-size:12.5px;color:var(--text-muted);">
+        Pengunci kuota aktif: total kuantitas item pada RAB tidak akan berubah karena perpindahan dilakukan antar plat dalam tipe motor yang sama.
+      </p>
+      <div class="form-group">
+        <label class="form-label">Item Pekerjaan yang Dipindahkan</label>
+        <input id="trItemLabel" class="input" type="text" readonly style="background:#f8fafc;" />
+      </div>
+      <div class="grid-2" style="grid-template-columns: 1fr 1fr; gap:10px;">
+        <div class="form-group">
+          <label class="form-label">Dari Plat Asal</label>
+          <input id="trFromPlate" class="input" type="text" readonly style="background:#f8fafc;" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Kuantitas Pindah</label>
+          <input id="trQty" class="input" type="number" min="1" value="1" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Pindahkan ke Plat Tujuan (Tipe Motor Sama)</label>
+        <select id="trToVehicleSelect" class="select"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tukar Silang dengan Item dari Plat Tujuan? (Opsional)</label>
+        <select id="trSwapItemSelect" class="select"></select>
+        <div class="form-hint">Pilih "Tanpa tukar silang" jika hanya memindahkan searah, atau pilih barang dari plat tujuan agar nilai tagihan tetap seimbang.</div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button id="btnCancelTransfer" class="btn">Batal</button>
+        <button id="btnConfirmTransfer" class="btn btn-primary">Simpan Perpindahan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Sebaran & Pindah Item Pekerjaan Antar Plat (dari Tabel RAB) -->
+  <div id="itemDistModal" class="modal-backdrop">
+    <div class="modal-card modal-card-wide">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+        <div>
+          <h3 id="idModalTitle" style="margin:0 0 4px;">Sebaran Item Pekerjaan ke Plat Kendaraan</h3>
+          <p id="idModalSubtitle" style="margin:0;font-size:12.5px;color:var(--text-muted);"></p>
+        </div>
+        <select id="idTerminSelect" class="select input-sm" style="width:165px;font-weight:700;"></select>
+      </div>
+
+      <div id="idLockedNotice" class="alert alert-warn" style="display:none;margin-bottom:10px;">
+        Termin ini sedang <strong>dikunci</strong>. Buka kunci termin terlebih dahulu jika ingin memindahkan item antar plat.
+      </div>
+
+      <div id="idQuickMoveBar" style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:8px;">Pindah Manual Cepat (Kuota RAB Tetap Terkunci)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 78px auto;gap:8px;align-items:end;">
+          <div>
+            <label class="form-label" style="margin-bottom:3px;">Dari Plat (Pemegang Item)</label>
+            <select id="idFromSelect" class="select input-sm"></select>
+          </div>
+          <div>
+            <label class="form-label" style="margin-bottom:3px;">Pindah ke Plat Tujuan</label>
+            <select id="idToSelect" class="select input-sm"></select>
+          </div>
+          <div>
+            <label class="form-label" style="margin-bottom:3px;">Qty</label>
+            <input id="idMoveQty" class="input input-sm" type="number" min="1" value="1" />
+          </div>
+          <button id="btnIdExecuteMove" class="btn btn-primary btn-sm" style="height:31px;">Pindahkan</button>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="max-height:330px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>No PO / Sheet</th>
+              <th>Plat Nomor</th>
+              <th>Tipe Motor</th>
+              <th class="text-center">Qty Item Ini</th>
+              <th class="text-right">Total Invoice Plat</th>
+            </tr>
+          </thead>
+          <tbody id="idPlateTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <button id="btnCloseItemDist" class="btn">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Koreksi Cepat Baris RAB -->
+  <div id="editRabModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;">Koreksi Cepat Item RAB</h3>
+      <p style="margin:0 0 14px;font-size:12.5px;color:var(--text-muted);">Perbaiki nama barang, volume total, harga satuan, atau volume termin secara langsung.</p>
+      <div class="form-group">
+        <label class="form-label">Uraian Pekerjaan / Nama Barang</label>
+        <input id="erName" class="input" type="text" />
+      </div>
+      <div class="grid-2" style="grid-template-columns: 1fr 1fr; gap:10px;">
+        <div class="form-group">
+          <label class="form-label">Volume Total RAB</label>
+          <input id="erTotalQty" class="input" type="number" min="0" step="1" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Harga Satuan (Rp.)</label>
+          <input id="erUnitPrice" class="input" type="number" min="0" step="100" />
+        </div>
+      </div>
+      <div id="erTerminInputsArea" class="grid-2" style="grid-template-columns: 1fr 1fr; gap:10px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button id="btnCancelEditRab" class="btn">Batal</button>
+        <button id="btnConfirmEditRab" class="btn btn-primary">Simpan Koreksi &amp; Hitung Ulang</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

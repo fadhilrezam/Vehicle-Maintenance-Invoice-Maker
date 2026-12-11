@@ -1,0 +1,29 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Database Lokal (berisi data kontrak & transaksi pribadi)
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# File Sementara Excel & OS
+~$*.xlsx
+~$*.xls
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor & IDE
+.vscode/
+.idea/
+
+# Output Analisis Lokal & Data Uji Pribadi
+graphify-out/
+test_data/
